@@ -1,32 +1,340 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="refresh" content="20">
-<title>PC Center · Nodes</title>
+<title>Node PCs · PC Center</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#15243a;font:16px/1.55 system-ui,sans-serif}
-main,header div{width:min(940px,90vw);margin:auto}header{background:#14263c;color:white}
-header div,section,article{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-header div{padding:20px 0}b{display:flex;align-items:center;gap:12px;letter-spacing:-.03em;font-size:19px}
-svg{width:31px;color:#69dfc4}small{color:#b9cadd;font-size:13px}section{margin:48px 0 22px}
-h1,h2,p{margin:0}h1{font-size:34px;letter-spacing:-.04em}h2{font-size:18px}p,section span,footer{color:#596b82;font-size:14px}
-article{background:white;border:1px solid #dbe2eb;padding:23px 26px;border-radius:12px;margin-bottom:12px}
-nav{display:flex;gap:10px;flex-wrap:wrap}a,nav span{border:1px solid #dbe2eb;padding:7px 14px;border-radius:8px;text-decoration:none;font-weight:600;color:#11635c;font-size:14px}
-a:hover{background:#def6f0}nav span{color:#77869b}.on{color:#007354}footer{margin:26px 0}
-code{display:block;background:#eef3f8;padding:12px 16px;overflow-wrap:anywhere;border-radius:7px;margin-top:14px}
+*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#14263c;font:15px/1.5 system-ui,sans-serif}
+body:has(dialog[open]){overflow:hidden}button,input{font:inherit;color:inherit}
+button,a{touch-action:manipulation;font-weight:600;cursor:pointer}
+button,a.button{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:white;border:1px solid #d5dfe8;border-radius:9px;padding:10px 15px;font-size:14px;line-height:1.3;text-decoration:none;transition:background .12s}
+button:hover,.button:hover{background:#edf3f7}button:disabled{opacity:.5;cursor:wait}
+.primary{background:#09685f;color:white;border-color:#09685f;box-shadow:0 2px 3px #08352d12}
+.primary:hover{background:#07534d}.danger{background:#ae2835;color:white;border-color:#ae2835}.danger:hover{background:#8d1925}
+.ghost{border:0;background:none;color:#53657b;padding:10px}.trash:hover{color:#aa2132;background:#ffedf0}
+:focus-visible{outline:3px solid #399fff;outline-offset:3px}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;flex-shrink:0;stroke-linecap:round;stroke-linejoin:round}
+header{background:#12273e;color:white}header>div,main{width:min(1060px,92%);margin:auto}
+header>div,.row,.tools,.brand,.actions,nav{display:flex;align-items:center;gap:12px}
+header>div,.row{justify-content:space-between}header>div{min-height:74px}
+.brand{font-weight:700;font-size:20px;letter-spacing:-.6px}.brand svg{color:#67e4c9;width:32px;height:32px;stroke-width:2.4}
+header button{border-color:#45596d;color:#eff5ff;background:#ffffff08}
+header button:hover{background:#ffffff17}header .active{color:#8df4d9;border-color:#478881}
+header a{display:flex;align-items:center;gap:6px;color:#c6d6e7;font-size:14px;text-decoration:none;padding:10px}header a:hover{color:white}
+h1,h2,p,h3{margin:0}h1{font-size:34px;letter-spacing:-1.3px;line-height:1.3}
+h2{font-size:22px;letter-spacing:-.6px}h3{font-size:17px;letter-spacing:-.3px}
+p,footer,.muted{color:#5a6c81;font-size:14px}p{margin-top:5px}
+.summary{margin:46px 0 24px}.summary p{display:flex;align-items:center;gap:9px}.bullet{width:4px;height:4px;background:#9aaabb;border-radius:50%}
+section,article{background:white;border:1px solid #dce4ed;border-radius:15px;box-shadow:0 2px 4px #183b5d04}
+.empty{text-align:center;padding:60px 20px 68px;background:radial-gradient(ellipse at 50% 0%,#edf9f7,transparent 57%),white}
+.empty>svg{width:219px;height:107px;display:block;margin:0 auto 22px}
+.empty p{max-width:420px;margin:9px auto 23px;line-height:1.65}
+article{display:grid;grid-template-columns:minmax(190px,1fr) 2.3fr auto;gap:20px;align-items:center;margin-bottom:12px;padding:21px 23px}
+.pc{display:flex;gap:14px;align-items:center;min-width:0}h3{overflow-wrap:anywhere}
+.pc-icon{border-radius:12px;display:grid;place-items:center;width:46px;height:46px;flex-shrink:0;background:#f0f4f8;color:#46607a}
+.pc-icon svg{width:24px;height:24px}.online .pc-icon{background:#e5f7f2;color:#08675c}
+.status{display:flex;align-items:center;gap:7px;font-size:13px;margin-top:4px;color:#607288}
+.status:before{content:"";height:8px;width:8px;border-radius:50%;background:#9aacbd}.online .status:before{background:#0b9d78}
+nav{gap:8px;flex-wrap:wrap}nav span,nav .button{border-radius:8px;line-height:1.4;padding:7px 11px;font-size:14px;overflow-wrap:anywhere}
+nav span{color:#65748a;background:#f2f5f8}nav .button{color:#09685f;border-color:#cae4df}
+nav .button:hover{background:#eefaf6}nav .warn{font-size:13px;color:#885215;background:#fff5df}
+.actions{gap:6px}.actions button{padding:9px 12px}
+footer{margin:24px 0 40px;font-size:13px;gap:16px!important}footer button{font-size:13px;flex-shrink:0}
+dialog{width:min(504px,94vw);padding:0;color:inherit;border:0;border-radius:18px;box-shadow:0 22px 80px #0d253741;max-height:90dvh}
+dialog::backdrop{background:#0a20345e}dialog form{padding:24px 26px 22px}
+dialog .row{gap:10px}dialog h2{overflow-wrap:anywhere}dialog p{line-height:1.55}label,.field{display:block;font-size:14px;font-weight:600;margin:19px 0 7px}
+input{border:1px solid #cbd7e1;padding:10px 11px;border-radius:8px;width:100%;font-size:15px;min-width:0}
+input:read-only{background:#f2f5f7;color:#53687e}
+input::placeholder{color:#778595}.hint{font-size:13px;margin-top:7px}
+.check{display:flex;gap:10px;align-items:center}.check input{accent-color:#09685f;width:17px;height:17px}
+.service{display:grid;grid-template-columns:minmax(0,1fr) 108px 38px;gap:8px;align-items:center;margin-bottom:9px}
+.approvals .service{grid-template-columns:minmax(0,1fr) 38px}.approvals input[type=number]{display:none}
+#addService{color:#09685f;padding-left:3px}.foot{margin-top:23px;border-top:1px solid #e4eaf1;padding-top:18px;display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+#warning,#error:not(:empty){background:#fff3e2;padding:12px 14px;border-radius:9px;color:#824207;margin-top:15px;font-size:14px}
+#error:not(:empty){background:#ffedef;color:#9d142a}#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#13293c;color:white;padding:13px 20px;max-width:90vw;border-radius:10px;box-shadow:0 5px 15px #17354726}
+#toast:empty,[hidden]{display:none!important}#download{margin-top:17px;color:#09685f;overflow-wrap:anywhere}
+@media(max-width:760px){article{grid-template-columns:1fr auto;padding:17px;gap:17px 8px}nav{grid-row:2;grid-column:1/-1}.actions button{padding:9px}
+header>div{min-height:66px}.summary{margin:30px 0 19px}h1{font-size:28px}.empty{padding:42px 18px}footer{align-items:flex-start!important}dialog form{padding:18px}.tools{gap:4px}}
+@media(max-width:505px){.brand{font-size:17px;gap:7px}.brand svg{width:26px}header a span,.pc-icon,.actions button span{display:none}header button{padding:9px;font-size:13px}header a{padding:8px}.summary .primary{padding:10px}input{font-size:16px}.service{grid-template-columns:minmax(0,1fr) 82px 35px}}
 </style>
-<header><div><b><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="10" y="2" width="12" height="9" rx="2"/><path d="M16 11v6M6 22v-5h20v5"/><rect x="1.5" y="22" width="9" height="8" rx="2"/><rect x="21.5" y="22" width="9" height="8" rx="2"/></svg>PC Center</b><small>Private network</small></div></header>
+</head>
+<body>
+<svg aria-hidden="true" style="position:absolute;width:0;height:0">
+<symbol id="pc" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-5 0h10"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+<symbol id="edit" viewBox="0 0 24 24"><path d="M14 6l4 4M4 16l13-13a2 2 0 0 1 3 4L8 20l-5 1z"/></symbol>
+<symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18m-12 0V3h6v3M5 6l1 15h12l1-15m-9 4v7m4-7v7"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
+</svg>
+<header><div><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="10" y="2" width="12" height="9" rx="2"/><path d="M16 11v6M6 22v-5h20v5"/><rect x="1.5" y="22" width="9" height="8" rx="2"/><rect x="21.5" y="22" width="9" height="8" rx="2"/></svg>PC Center</div>
+<div class="tools"><a href="https://github.com/VMatee/pc-distribution_center#readme" aria-label="Setup guide" rel="noopener" target="_blank"><span>Setup guide</span><svg><use href="#arrow"/></svg></a>
+<button id="access"><svg><use href="#lock"/></svg><span>Unlock editing</span></button></div></div></header>
 <main>
-<section><h1>Node PCs</h1><span>{{.Count}} of {{len .Nodes}} online</span></section>
-{{range $id,$node:=.Nodes}}
-<article><div><h2>{{$id}}</h2>{{if .Online}}<p class="on">● Online{{if .Version}} · v{{.Version}}{{end}}</p>{{else}}<p>○ Offline</p>{{end}}</div>
-<nav>{{range .Services}}{{if $node.Online}}<a href="/n/{{$id}}/{{.}}/">{{.}} ↗</a>{{else}}<span>{{.}}</span>{{end}}{{end}}
-{{range .Missing}}<span>{{.}} · missing on PC</span>{{end}}
-{{range .Pending}}<span>{{.}} · needs center approval</span>{{end}}</nav></article>
-{{else}}
-<article><div><h2>No node PCs yet</h2><p>Register your first PC from the center terminal. Replace the example names and ports with your own.</p><code>sudo pc-center add office web=3000 api=8080</code></div></article>
-{{end}}
-<footer>Updates every 20 seconds. Online means the PC is connected. Start each app on that PC to use its service link.</footer>
+<div id="list">{{template "list" .}}</div>
+<footer class="row"><span id="state">Updates every 20 seconds. Online means the PC is connected.</span>
+<button class="ghost" id="refresh"><svg viewBox="0 0 24 24"><path d="M20 9a8.5 8.5 0 1 0 0 6M20 3v6h-6"/></svg>Refresh</button></footer>
 </main>
-</html>
+{{define "list"}}
+<div class="row summary" data-tag="{{.Tag}}"><div><h1>Node PCs</h1><p>{{.Count}} online <span class="bullet"></span> {{len .Nodes}} registered</p></div>
+{{if .Nodes}}<button class="primary" data-action="create"><svg><use href="#plus"/></svg>Add PC</button>{{end}}</div>
+{{range $id,$node:=.Nodes}}
+<article data-id="{{$id}}" data-revision="{{.Revision}}" class="{{if .Online}}online{{end}}">
+<div class="pc"><div class="pc-icon"><svg><use href="#pc"/></svg></div><div><h3>{{$id}}</h3><div class="status">{{if .Online}}Online{{if .Version}} · v{{.Version}}{{end}}{{else}}Offline{{end}}</div></div></div>
+<nav aria-label="{{$id}} services">{{range .Services}}{{if $node.Online}}<a href="/n/{{$id}}/{{.}}/" class="button" target="_blank" rel="noopener">{{.}}<svg><use href="#arrow"/></svg></a>{{else}}<span>{{.}}</span>{{end}}{{end}}
+{{range .Missing}}<span class="warn">{{.}} · missing on PC</span>{{end}}
+{{range .Pending}}<span class="warn" data-pending="{{.}}">{{.}} · needs center approval</span>{{end}}</nav>
+<div class="actions"><button data-action="edit" aria-label="Edit {{$id}}"><svg><use href="#edit"/></svg><span>Edit</span></button>
+<button class="ghost trash" data-action="remove" aria-label="Remove {{$id}}" title="Remove PC"><svg><use href="#trash"/></svg></button></div>
+{{range .Approved}}<i hidden data-service="{{.}}" data-port="{{index $node.Ports .}}"></i>{{end}}
+</article>
+{{else}}
+<section class="empty">
+<svg viewBox="0 0 220 107" aria-hidden="true">
+<path d="M40 68H70L93 44M180 68H150L127 44" stroke="#7dbbb3" stroke-dasharray="3 5" stroke-width="2"/>
+<g stroke="#45677f" fill="#fff"><rect x="4" y="52" width="49" height="36" rx="5"/><path d="M28 88v9M17 97h22"/><rect x="167" y="52" width="49" height="36" rx="5"/><path d="M191 88v9m-11 0h22"/></g>
+<path d="M21 70h14m-7-7v14m156-7h14m-7-7v14" stroke="#179384" stroke-width="2.5"/>
+<circle cx="110" cy="40" r="38" fill="#d9f2ec" stroke="none"/>
+<rect x="84" y="20" width="52" height="18" rx="5" stroke="none" fill="#153953"/><rect x="84" y="42" width="52" height="18" rx="5" fill="#153953" stroke="none"/>
+<path d="M94 29h11m-11 22h11" stroke="white"/><g fill="#5ee0c0" stroke="none"><circle cx="126" cy="29" r="3"/><circle cx="126" cy="51" r="3"/></g>
+</svg>
+<h2>Connect your first PC</h2>
+<p>Give the PC a name, add its local web apps and download a private configuration for the node agent.</p>
+<button class="primary" data-action="create"><svg><use href="#plus"/></svg>Add PC</button></section>
+{{end}}
+{{end}}
+<dialog id="modal" aria-labelledby="title">
+<form id="form" autocomplete="off">
+<div class="row"><h2 id="title"></h2><button type="button" class="ghost cancel" aria-label="Close"><svg><use href="#close"/></svg></button></div>
+<p id="intro"></p>
+<div id="unlock" hidden><label for="key">Management key</label><input id="key" type="password" autocomplete="off" spellcheck="false"><p class="hint">Editing locks after 15 minutes of inactivity or when you leave this page.</p></div>
+<div id="fields" hidden>
+<label for="name">PC name</label><input id="name" placeholder="office" pattern="[a-z][a-z0-9\-]{0,31}" maxlength="32" spellcheck="false">
+<p class="hint">Start with a lowercase letter. Use letters, digits and hyphens.</p>
+<label id="replaceLabel" class="check"><input id="replace" type="checkbox">Issue a replacement configuration</label>
+<p id="warning" hidden>This immediately disconnects the old agent. Copy the new file to that PC and restart its agent.</p>
+<div class="field">Node services</div>
+<div id="services"></div>
+<button id="addService" type="button" class="ghost"><svg><use href="#plus"/></svg>Add service</button>
+<p class="hint" id="help"></p>
+</div>
+<a class="button" id="download" hidden>Download configuration</a>
+<div role="alert" id="error"></div>
+<div class="foot"><button type="button" class="cancel" id="cancel">Cancel</button><button type="submit" id="submit" class="primary"></button></div>
+</form>
+</dialog>
+<template id="serviceRow"><div class="service"><input aria-label="Service name" required maxlength="32" pattern="[a-z][a-z0-9\-]{0,31}" placeholder="Service name" spellcheck="false">
+<input type="number" aria-label="Local port" min="1" max="65535" required placeholder="Port">
+<button type="button" class="ghost trash" aria-label="Remove service"><svg><use href="#close"/></svg></button></div></template>
+<div id="toast" role="status"></div>
+<script nonce="{{.Nonce}}">
+(()=>{
+'use strict';
+const el=id=>document.getElementById(id);
+const modal=el('modal'), form=el('form'), services=el('services'), submit=el('submit'), pc=el('name'), replace=el('replace');
+let key='', deadline, lockTimer, toastTimer, action, selected, fileURL, busy=false, serial=0;
+const inform=text=>{
+  el('toast').textContent=text;
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>el('toast').textContent='',3500);
+};
+async function refresh(force=false){
+  if(document.hidden||(!force && modal.open))return;
+  const id=++serial;
+  try{
+    const res=await fetch('/?list',{cache:'no-store',redirect:'error',
+      headers:{'X-PC-List':el('list').firstElementChild.dataset.tag}});
+    if(!res.ok)throw Error();
+    const markup=await res.text();
+    if(id!==serial||(!force && modal.open))return;
+    if(res.status!==204)el('list').innerHTML=markup;
+    el('state').textContent='Updates every 20 seconds. Online means the PC is connected.';
+  }catch{el('state').textContent='Unable to refresh. Check your connection.'}
+}
+function clearDownload(){
+  if(fileURL)URL.revokeObjectURL(fileURL);
+  fileURL=null;
+  el('download').removeAttribute('href');
+  el('download').hidden=true;
+}
+function close(){
+  if(busy)return;
+  modal.close();
+  clearDownload();
+  form.reset();
+  el('key').value='';
+  services.replaceChildren();
+  selected=null;
+  action='';
+}
+function lock(){
+  key='';
+  clearTimeout(lockTimer);
+  el('access').classList.remove('active');
+  el('access').querySelector('span').textContent='Unlock editing';
+  close();
+}
+function keepUnlocked(){
+  deadline=Date.now()+900000;
+  clearTimeout(lockTimer);
+  lockTimer=setTimeout(lock,900000);
+  el('access').classList.add('active');
+  el('access').querySelector('span').textContent='Lock editing';
+}
+function ports(){
+  const issue=action==='create'||replace.checked;
+  pc.readOnly=!issue;
+  if(!issue)pc.value=selected.dataset.id;
+  el('warning').hidden=action!=='edit'||!issue;
+  services.classList.toggle('approvals',!issue);
+  for(const input of services.querySelectorAll('input[type=number]'))input.disabled=!issue;
+  el('help').textContent=issue?'Enter each app’s HTTP port on this PC. The download contains the full service list.':'Approve the names already configured on the PC. To rename it or change local ports, issue a replacement configuration.';
+  submit.textContent=issue?(action==='create'?'Create & download':'Replace & download'):'Save changes';
+  submit.className=action==='edit'&&issue?'danger':'primary';
+}
+function addService(name='',port=''){
+  const row=el('serviceRow').content.firstElementChild.cloneNode(true);
+  row.children[0].value=name;
+  row.children[1].value=Number(port)||'';
+  row.querySelector('button').onclick=()=>{
+    if(services.childElementCount===1){el('error').textContent='Keep at least one service.';return}
+    row.remove();
+    el('error').textContent='';
+  };
+  services.append(row);
+  return row.children[0];
+}
+function show(){
+  form.reset();
+  services.replaceChildren();
+  el('error').textContent='';
+  submit.className='primary';
+  el('cancel').hidden=false;
+  const unlocking=!key;
+  const edit=!unlocking && (action==='edit'||action==='create');
+  el('unlock').hidden=!unlocking;
+  el('key').required=unlocking;
+  el('fields').hidden=!edit;
+  pc.required=edit;
+  pc.disabled=!edit;
+  el('replaceLabel').hidden=action!=='edit';
+  el('warning').hidden=true;
+  if(unlocking){
+    el('title').textContent='Unlock editing';
+    el('intro').textContent='Use the private management key from the center PC.';
+    submit.textContent='Unlock';
+  }else if(edit){
+    const creating=action==='create';
+    el('title').textContent=creating?'Add a node PC':'Edit '+selected.dataset.id;
+    el('intro').textContent=creating?'One private configuration connects all the services on this PC.':'Change which services are available through the center.';
+    if(creating){pc.value='';addService('web')}
+    else{
+      pc.value=selected.dataset.id;
+      for(const item of selected.querySelectorAll('[data-service]'))addService(item.dataset.service,item.dataset.port);
+      const pending=Array.from(selected.querySelectorAll('[data-pending]'),s=>s.dataset.pending);
+      if(pending.length)el('intro').textContent='Waiting for approval — '+pending.join(', ')+'. Add a service below to approve it.';
+    }
+    ports();
+  }else{
+    el('title').textContent='Remove '+selected.dataset.id+'?';
+    el('intro').textContent='This disconnects the PC, revokes its credential and removes all its links. Apps on the PC will keep running.';
+    submit.textContent='Remove PC';
+    submit.className='danger';
+  }
+  if(!modal.open)modal.showModal();
+  modal.scrollTop=0;
+  (unlocking?el('key'):action==='create'?pc:edit?services.querySelector('input'):el('cancel')).focus();
+}
+function begin(mode,article){
+  if(key&&Date.now()>=deadline)lock();
+  selected=article;
+  action=mode;
+  show();
+}
+el('access').onclick=()=>key?lock():begin('unlock',null);
+el('list').onclick=e=>{
+  const button=e.target.closest('button[data-action]');
+  if(button)begin(button.dataset.action,button.closest('article'));
+};
+replace.onchange=ports;
+el('addService').onclick=()=>{
+  if(services.childElementCount>=128){el('error').textContent='A PC can have up to 128 services.';return}
+  const input=addService();
+  ports();
+  input.focus();
+};
+for(const button of form.querySelectorAll('.cancel'))button.onclick=close;
+modal.oncancel=e=>{e.preventDefault();close()};
+function complete(blob,name){
+  action='done';
+  form.reset();
+  pc.required=false;
+  services.replaceChildren();
+  el('fields').hidden=true;
+  el('cancel').hidden=true;
+  el('title').textContent='Configuration ready';
+  el('intro').textContent='Send this file privately to '+name+'. Save it beside the agent as node.json, then start or restart the agent. Download it before closing this window.';
+  const a=el('download');
+  a.download=name+'.node.json';
+  a.textContent='Download '+a.download;
+  a.href=fileURL=URL.createObjectURL(blob);
+  a.hidden=false;
+  a.click();
+  submit.className='primary';
+  submit.textContent='Done';
+  modal.scrollTop=0;
+}
+form.onsubmit=async e=>{
+  e.preventDefault();
+  if(busy)return;
+  if(action==='done'){close();return}
+  if(key&&Date.now()>=deadline){lock();inform('Editing locked. Unlock to continue.');return}
+  const unlocking=!key;
+  const credential=key||el('key').value.trim();
+  const op={action:unlocking?'unlock':action};
+  if(!unlocking){
+    if(selected){op.original=selected.dataset.id;op.revision=selected.dataset.revision}
+    if(action!=='remove'){
+      if(replace.checked)op.action='replace';
+      op.name=pc.value;
+      op.services=Array.from(services.children,row=>({name:row.children[0].value,port:row.children[1].disabled?0:Number(row.children[1].value)}));
+    }
+  }
+  el('error').textContent='';
+  busy=true;
+  submit.disabled=true;
+  try{
+    const res=await fetch('/_center/manage',{method:'POST',redirect:'error',cache:'no-store',
+      headers:{'Content-Type':'application/json','X-PC-Management':credential},body:JSON.stringify(op)});
+    if(!res.ok)throw Error(res.status===401?'Sign in again.':(await res.text()).slice(0,220));
+    key=credential;
+    el('key').value='';
+    keepUnlocked();
+    if(unlocking){
+      if(action==='unlock'){busy=false;close();inform('Editing unlocked')}
+      else show();
+    }else{
+      if(res.status===204){
+        busy=false;
+        close();
+        inform(op.action==='remove'?'PC removed':'Approved services saved');
+      }else complete(await res.blob(),op.name);
+      refresh(true);
+    }
+  }catch(err){el('error').textContent=err.message||'Could not save. Refresh and try again.'}
+  finally{busy=false;submit.disabled=false}
+};
+el('refresh').onclick=async()=>{
+  el('refresh').disabled=true;
+  await refresh();
+  el('refresh').disabled=false;
+  if(!el('state').textContent.startsWith('Unable'))inform('Status refreshed');
+};
+setInterval(()=>refresh(),20000);
+document.addEventListener('visibilitychange',()=>{if(key&&Date.now()>=deadline)lock();if(!document.hidden)refresh()});
+window.addEventListener('pagehide',lock);
+})();
+</script>
+</body></html>

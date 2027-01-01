@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Local administration only. No admin endpoints on the public server."""
+"""Local administration and initial setup for PC Center."""
 import argparse
 import fcntl
 import grp
@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import pwd
 import re
 import secrets
 import subprocess
@@ -14,15 +15,17 @@ import tempfile
 
 BASE = Path("/etc/pc-center")
 CONFIG = BASE / "center.json"
+REGISTRY = Path("/var/lib/pc-center/nodes.json")
 
 
-def save(config):
-    with tempfile.NamedTemporaryFile(mode="w", dir=BASE, delete=False) as f:
+def save(config, path=CONFIG):
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as f:
         json.dump(config, f, indent=2)
         f.write("\n")
-        os.fchown(f.fileno(), 0, grp.getgrnam("pc-center").gr_gid)
+        uid = 0 if path == CONFIG else pwd.getpwnam("pc-center").pw_uid
+        os.fchown(f.fileno(), uid, grp.getgrnam("pc-center").gr_gid)
         os.fchmod(f.fileno(), 0o640)
-    os.replace(f.name, CONFIG)
+    os.replace(f.name, path)
 
 
 def label(name):
@@ -50,14 +53,14 @@ def issue(config, name, specs):
         f.flush()
         os.fchown(f.fileno(), int(os.environ.get("SUDO_UID", 0)), int(os.environ.get("SUDO_GID", 0)))
     config["nodes"][name] = dict(token_sha256=hashlib.sha256(token.encode()).hexdigest(),
-                                 services=list(services))
+                                 services=list(services), ports=services)
     print("Private node configuration saved to", path)
 
 
 def main():
     p = argparse.ArgumentParser()
     commands = p.add_subparsers(dest="cmd", required=True)
-    for cmd in ("init", "password", "rotate-password", "list"):
+    for cmd in ("init", "password", "management-key", "rotate-password", "list"):
         commands.add_parser(cmd)
     add = commands.add_parser("add")
     add.add_argument("name", type=label)
@@ -73,31 +76,49 @@ def main():
     with (BASE / ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if a.cmd == "init":
-            if not CONFIG.exists():
-                save(dict(hostname="pc.openjvspace.com", password=secrets.token_urlsafe(32), nodes={}))
+            os.fchown(lock.fileno(), 0, grp.getgrnam("pc-center").gr_gid)
+            os.fchmod(lock.fileno(), 0o640)
+            cfg = json.loads(CONFIG.read_text()) if CONFIG.exists() else dict(
+                hostname="pc.openjvspace.com", password=secrets.token_urlsafe(32), nodes={})
+            if "nodes" in cfg:
+                nodes = cfg.pop("nodes")
+                if REGISTRY.exists() and json.loads(REGISTRY.read_text()) != nodes:
+                    raise SystemExit("Conflicting node registry. Check existing data before migration.")
+                save(nodes, REGISTRY)
+            if not REGISTRY.is_file():
+                raise SystemExit("Missing node registry.")
+            cfg["registry"] = str(REGISTRY)
+            cfg.setdefault("management_key", secrets.token_urlsafe(32))
+            save(cfg)
             return
         cfg = json.loads(CONFIG.read_text())
-        if a.cmd == "password":
-            print(cfg["password"])
+        if a.cmd in ("password", "management-key"):
+            print(cfg[a.cmd.replace("-", "_")])
             return
+        if a.cmd == "rotate-password":
+            cfg["password"] = secrets.token_urlsafe(32)
+            save(cfg)
+            subprocess.run(["/usr/bin/systemctl", "reload", "pc-center.service"], check=True)
+            return
+        cfg["nodes"] = json.loads(REGISTRY.read_text())
         if a.cmd == "list":
             for name, node in cfg["nodes"].items():
                 print(name, *node["services"])
             return
-        if a.cmd == "rotate-password":
-            cfg["password"] = secrets.token_urlsafe(32)
-        elif a.cmd == "add":
+        if a.cmd == "add":
             issue(cfg, a.name, a.services)
         elif a.cmd == "services":
             if a.name not in cfg["nodes"]:
                 raise SystemExit("Unknown node.")
             if len(a.names) != len(set(a.names)):
                 raise SystemExit("Service names must be unique.")
-            cfg["nodes"][a.name]["services"] = a.names
+            node = cfg["nodes"][a.name]
+            node["services"] = a.names
+            node["ports"] = {k: v for k, v in node.get("ports", {}).items() if k in a.names}
         elif a.cmd == "remove":
             if cfg["nodes"].pop(a.name, None) is None:
                 raise SystemExit("Unknown node.")
-        save(cfg)
+        save(cfg["nodes"], REGISTRY)
         subprocess.run(["/usr/bin/systemctl", "reload", "pc-center.service"], check=True)
 
 

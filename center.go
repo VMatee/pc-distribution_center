@@ -28,13 +28,16 @@ import (
 )
 
 type account struct {
-	Hash     string   `json:"token_sha256"`
-	Services []string `json:"services"`
+	Hash     string         `json:"token_sha256"`
+	Services []string       `json:"services"`
+	Ports    map[string]int `json:"ports,omitempty"`
 }
 type settings struct {
-	Hostname string             `json:"hostname"`
-	Password string             `json:"password"`
-	Nodes    map[string]account `json:"nodes"`
+	Hostname      string             `json:"hostname"`
+	Registry      string             `json:"registry,omitempty"`
+	ManagementKey string             `json:"management_key,omitempty"`
+	Password      string             `json:"password"`
+	Nodes         map[string]account `json:"nodes"`
 }
 type link struct {
 	session   *yamux.Session
@@ -43,15 +46,33 @@ type link struct {
 	transport *http.Transport
 }
 type center struct {
-	mu     sync.RWMutex
-	cfg    settings
-	online map[string]*link
+	file    string
+	changes sync.Mutex
+	mu      sync.RWMutex
+	cfg     settings
+	online  map[string]*link
+	listTag string
 }
 
 func (c *center) reload(file string) error {
+	c.changes.Lock()
+	defer c.changes.Unlock()
 	var next settings
-	if err := readConfig(file, &next); err != nil {
+	if err := next.load(file); err != nil {
 		return err
+	}
+	c.apply(next)
+	return nil
+}
+
+func (next *settings) load(file string) error {
+	if err := readConfig(file, next); err != nil {
+		return err
+	}
+	if next.Registry != "" {
+		if err := readConfig(next.Registry, &next.Nodes); err != nil {
+			return err
+		}
 	}
 	if len(next.Password) < 32 || next.Hostname == "" || next.Nodes == nil {
 		return errors.New("invalid center configuration")
@@ -66,6 +87,10 @@ func (c *center) reload(file string) error {
 			}
 		}
 	}
+	return nil
+}
+
+func (c *center) apply(next settings) {
 	c.mu.Lock()
 	for id, l := range c.online {
 		if next.Nodes[id].Hash != c.cfg.Nodes[id].Hash {
@@ -74,12 +99,12 @@ func (c *center) reload(file string) error {
 		}
 	}
 	c.cfg = next
+	c.listTag = randomSecret()
 	c.mu.Unlock()
-	return nil
 }
 
 func serveCenter(file string) error {
-	c := &center{online: make(map[string]*link)}
+	c := &center{file: file, online: make(map[string]*link)}
 	if err := c.reload(file); err != nil {
 		return err
 	}
@@ -138,6 +163,7 @@ func (c *center) connect(w http.ResponseWriter, r *http.Request, id string, a ac
 	}
 	old := c.online[id]
 	c.online[id] = l
+	c.listTag = randomSecret()
 	c.mu.Unlock()
 	if old != nil {
 		go old.session.Close()
@@ -147,6 +173,7 @@ func (c *center) connect(w http.ResponseWriter, r *http.Request, id string, a ac
 	c.mu.Lock()
 	if c.online[id] == l {
 		delete(c.online, id)
+		c.listTag = randomSecret()
 		log.Printf("node %s offline", id)
 	}
 	c.mu.Unlock()
@@ -190,8 +217,12 @@ func (c *center) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "sign in required", 401)
 		return
 	}
+	if r.URL.Path == "/_center/manage" {
+		c.manage(w, r, cfg, proto+"://"+host)
+		return
+	}
 	if r.URL.Path == "/" {
-		c.dashboard(w, cfg)
+		c.dashboard(w, r.URL.RawQuery == "list", r.Header.Get("X-PC-List"))
 		return
 	}
 	// Match the escaped prefix exactly. Preserve encoded slashes in app paths.
@@ -229,7 +260,7 @@ func (c *center) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			h := p.Out.Header
 			for key := range h {
 				lower := strings.ToLower(key)
-				if lower == "authorization" || strings.HasPrefix(lower, "cf-") || strings.HasPrefix(lower, "x-forwarded-") || lower == "x-real-ip" {
+				if lower == "authorization" || strings.HasPrefix(lower, "x-pc-") || strings.HasPrefix(lower, "cf-") || strings.HasPrefix(lower, "x-forwarded-") || lower == "x-real-ip" {
 					h.Del(key)
 				}
 			}
@@ -270,20 +301,29 @@ func (c *center) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 var page string
 var dashboardTemplate = template.Must(template.New("dashboard").Parse(page))
 
-func (c *center) dashboard(w http.ResponseWriter, cfg settings) {
+func (c *center) dashboard(w http.ResponseWriter, listOnly bool, previous string) {
 	type row struct {
 		Online   bool
 		Version  string
+		Revision string
+		Approved []string
+		Ports    map[string]int
 		Services []string
 		Missing  []string
 		Pending  []string
 	}
-	nodes := make(map[string]row)
-	count := 0
 	c.mu.RLock()
-	for id, a := range cfg.Nodes {
+	tag := c.listTag
+	if listOnly && tag != "" && tag == previous {
+		c.mu.RUnlock()
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	nodes := make(map[string]row, len(c.cfg.Nodes))
+	count := 0
+	for id, a := range c.cfg.Nodes {
 		l := c.online[id]
-		item := row{Services: a.Services}
+		item := row{Services: a.Services, Approved: a.Services, Revision: revision(a), Ports: a.Ports}
 		if l != nil {
 			count++
 			item.Online = true
@@ -308,11 +348,20 @@ func (c *center) dashboard(w http.ResponseWriter, cfg settings) {
 	}
 	c.mu.RUnlock()
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
-	if err := dashboardTemplate.Execute(w, struct {
+	dashboardNonce := randomSecret()
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-"+dashboardNonce+"'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+	tpl := "dashboard"
+	if listOnly {
+		tpl = "list"
+	}
+	if err := dashboardTemplate.ExecuteTemplate(w, tpl, struct {
 		Nodes map[string]row
 		Count int
-	}{nodes, count}); err != nil {
+		Nonce string
+		Tag   string
+	}{nodes, count, dashboardNonce, tag}); err != nil {
 		log.Print(err)
 	}
 }

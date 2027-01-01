@@ -1,41 +1,46 @@
-# Register a PC for a node operator
+# Manage node PCs in the browser
 
-For Windows and Ubuntu downloads and setup on the other PC, see the
-[node setup guide](README.md). These registration steps run on the center.
+Use the [PC Center dashboard](https://pc.openjvspace.com/) on a trusted
+computer. The [node setup guide](README.md) covers Windows and Ubuntu.
 
-1. Get the PC's name and the local HTTP ports the operator wants to share.
-   Give each PC a unique name. Use lowercase letters, numbers and hyphens.
-   Start each name with a letter and keep it within 32 characters.
-2. Issue a private configuration. This example registers two apps.
+## Register a PC
 
-   ```sh
-   mkdir -p -m 700 "$HOME/pc-node-configs"
-   cd "$HOME/pc-node-configs"
-   sudo pc-center add office web=3000 api=8080
-   ```
+1. Sign in, select **Unlock editing**, and enter the private management key
+   from the center PC. The dashboard keeps it in memory for this tab.
+   Choose **Lock editing** when finished. Leaving the page or 15 minutes
+   without a successful management action locks the editor.
+2. Click **Add PC**. Give the PC a unique name such as `office`. Start
+   with a lowercase letter and use up to 32 lowercase letters, digits or
+   hyphens. The same naming rules apply to services.
+3. Enter each local HTTP service name and port. For example, enter `web`
+   and `3000`, then **Add service** for `api` and `8080`.
+4. Click **Create & download**. Save `office.node.json` before closing the
+   dialog. Transfer it privately to that PC. The operator saves it as
+   `node.json` beside the agent and follows the setup guide.
+5. Check that **office** is online and open its app links. Dashboard status
+   reflects the agent connection. Each app must also be running on the PC.
 
-3. Send only `office.node.json` through a private channel, such as a USB
-   drive. It contains the token for this PC. The operator can download the
-   agent from the public setup guide. Keep the center login, SSH keys and
-   other node files on the center.
-4. Sign in to [PC Center](https://pc.openjvspace.com/) and open each app
-   after the operator starts the agent. All apps share one origin and login.
-   Only add trusted PCs and apps.
-
-Register another PC with a separate name, for example
-`sudo pc-center add workshop web=3000`. To revoke it, run
-`sudo pc-center remove workshop`. See the [center guide](docs/CENTER.md)
-for administration and updates.
+The center stores a hash of the node token. If the download is lost, issue
+a replacement. Never share the dashboard password or management key with
+a node agent. Only connect mutually trusted apps and users.
 
 ## Change services on an existing node PC
 
-To approve a third service, first review the names on the center, then supply the complete list of names to keep.
+- **Edit → Save changes** updates the approved service names immediately
+  and keeps the current PC credential. Remove a row to stop routing new
+  requests to that service. A name marked **needs center approval** is
+  present on the PC and can be added to the list. **Missing on PC** means
+  the local agent does not advertise the approved name.
+- **Edit → Issue a replacement configuration** lets you rename the PC,
+  change ports, add apps or replace a lost file. Review every port, including
+  any the operator changed locally. Select **Replace & download**. This
+  revokes the old credential and disconnects the PC. Transfer the new
+  configuration and restart the agent on that PC.
+- **Remove** asks for confirmation, revokes the PC credential and closes the
+  connection. Applications on the remote PC keep running.
 
-```sh
-sudo pc-center list
-sudo pc-center services office web api inventory
-```
+For a port-only change the operator can also edit the [local service
+list](README.md#manage-node-services). The center routes by name and does
+not change files or launch programs on a remote PC.
 
-This reloads the center without changing the node token. Omit a name to stop routing new requests to that service. For an immediate disconnect of all active streams, revoke the node with `sudo pc-center remove office`.
-
-Have the node operator configure the [matching names and local ports](README.md#manage-node-services) and restart the agent. The center only approves names. The node PC owns the port mappings. An app that moves to a new port under the same name needs no change here.
+See the [center guide](docs/CENTER.md) for local administration and recovery.

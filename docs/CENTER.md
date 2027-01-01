@@ -12,12 +12,17 @@ Visit [the dashboard](https://pc.openjvspace.com/) or use
 `admin`. Display the generated password privately on the center with
 `sudo pc-center password`. To replace it, run `sudo pc-center rotate-password`
 and retrieve the new value. The account gives access to all registered apps.
-Node registration and removal happen only in the local terminal.
+Use **Unlock editing** to manage PCs and services. The management key is
+separate from the browser password. On the center, the local administrator
+can retrieve it with `sudo pc-center management-key`. Keep it private.
+Only enter it on the center dashboard. Use **Lock editing** when finished.
 
 ## Connect your first PC
 
-See [the node guide](../NODE.md) for Windows and Linux. Run this example on
-the center from a private folder, replacing the example names and ports.
+Follow the [web registration guide](../NODE.md). The dashboard supports
+registration, approval changes, credential replacement and revocation
+without a terminal. The local CLI is also available. For example, from a
+private folder on the center, run the following command.
 
 ```sh
 sudo pc-center add office web=3000 api=8080
@@ -54,8 +59,13 @@ The public `/healthz` endpoint returns only `ok` and checks the center alone.
 - `sudo systemctl disable --now pc-center` stops the center and disables boot
   startup. `sudo systemctl enable --now pc-center` reverses that operation.
 
-The center stores its browser password and node token hashes under
-`/etc/pc-center/center.json`. Protect that file and the exported node configs.
+The center stores the browser password, management key and registry path
+in the root-managed `/etc/pc-center/center.json`. The installer migrates
+older node entries to `/var/lib/pc-center/nodes.json`. This registry contains
+token hashes, service approvals and the last ports used for issuing files.
+Back up both files privately. Keep exported node configurations private too.
+Web and CLI edits use the same file lock and replace the registry atomically.
+Running agents continue serving requests during an approval change.
 Each node file contains a bearer token. Revoke it if a copy is lost. Keep
 each config on just one running node to avoid competing reconnects.
 

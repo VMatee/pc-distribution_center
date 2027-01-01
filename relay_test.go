@@ -49,6 +49,7 @@ func TestRelay(t *testing.T) {
 		req, _ := http.NewRequest(method, s.URL+path, strings.NewReader(body))
 		req.Header.Set("Authorization", credential)
 		req.Header.Set("CF-Access-Jwt-Assertion", "must-not-leak")
+		req.Header.Set("X-PC-Management", "must-not-leak")
 		req.Header.Set("Cookie", "CF_Authorization=secret; app=hello")
 		resp, err := client.Do(req)
 		if err != nil {
@@ -70,7 +71,7 @@ func TestRelay(t *testing.T) {
 	check("GET", "/n/north/other/", "", auth, 404)
 
 	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "" || r.Header.Get("CF-Access-Jwt-Assertion") != "" || r.Header.Get("Cookie") != "app=hello" {
+		if r.Header.Get("Authorization") != "" || r.Header.Get("CF-Access-Jwt-Assertion") != "" || r.Header.Get("X-PC-Management") != "" || r.Header.Get("Cookie") != "app=hello" {
 			t.Error("private header leak or missing app cookie")
 		}
 		if r.Header.Get("X-Forwarded-Prefix") != "/n/north/web" || r.Header.Get("X-Forwarded-Host") != "center.test" || r.Header.Get("X-Forwarded-Proto") != "https" {
