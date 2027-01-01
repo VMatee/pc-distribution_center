@@ -1,96 +1,89 @@
-# PC Center
+# Connect a PC to PC Center
 
-The center is a Go HTTP relay. On this machine, `pc-center.service` starts at
-boot and listens on `127.0.0.1:65189`. The existing Cloudflare Tunnel points
-`pc.openjvspace.com` at `http://localhost:65189`. Leave the origin HTTP Host
-header unchanged. There is no need to open an inbound firewall port.
+Share web apps running on an Ubuntu or Windows PC through [pc.openjvspace.com](https://pc.openjvspace.com/). This PC is called a **node**. It connects out to the center, so it can stay behind a home or office router with no public IP or port forwarding.
 
-## Sign in
+| Your PC | Download | Setup |
+| --- | --- | --- |
+| Windows 10 or 11 · x64 | [Windows ZIP](https://raw.githubusercontent.com/VMatee/pc-distribution_center/main/downloads/pc-node-windows-x64.zip) | [Windows steps](#windows) |
+| Ubuntu 22.04 or newer · x64 | [Ubuntu archive](https://raw.githubusercontent.com/VMatee/pc-distribution_center/main/downloads/pc-node-linux-x64.tar.gz) | [Ubuntu steps](#ubuntu) |
 
-Visit [the dashboard](https://pc.openjvspace.com/) or use
-[loopback](http://127.0.0.1:65189/) on the center itself. Sign in as
-`admin`. Display the generated password privately on the center with
-`sudo pc-center password`. To replace it, run `sudo pc-center rotate-password`
-and retrieve the new value. The account gives access to all registered apps.
-Node registration and removal happen only in the local terminal.
+[SHA-256 checksums](https://raw.githubusercontent.com/VMatee/pc-distribution_center/main/downloads/SHA256SUMS) · Both downloads are for Intel or AMD 64-bit PCs.
 
-## Connect your first PC
+## Before you start
 
-See [the node guide](NODE.md) for Windows and Linux. Run this example on
-the center from a private folder, replacing the example names and ports.
+1. **Check your apps on this PC.** For example, open `http://127.0.0.1:3000/` in a browser. Only share HTTP apps you intend to make available to everyone with the center login.
+2. **Ask the center administrator for a private configuration file.** Give them a unique PC name and each app's name and port. For example, request PC `office` with `web` on port `3000` and `api` on port `8080`.
+3. **Save the file securely.** The administrator sends a file such as `office.node.json`. It already contains the center address, app ports and a secret token. Use a different file for every PC. Never post it on GitHub or share it with another node.
 
-```sh
-sudo pc-center add office web=3000 api=8080
+The agent connects to `wss://pc.openjvspace.com` over outbound port 443. You only need the download for your PC and its configuration file.
+
+## Windows
+
+1. Download the Windows ZIP above. Right-click it, choose **Extract All**, and choose a private folder under your user profile.
+2. Copy your configuration into the extracted folder beside `pc-relay.exe`. Rename the copy to **`node.json`**. Show file name extensions in Explorer to avoid `node.json.json`.
+3. Double-click **`Start-Node.cmd`**. Keep the window open. Look for `connected as office` with your own PC name.
+
+If you prefer PowerShell, open it in the extracted folder and run this command instead of double-clicking.
+
+```powershell
+.\pc-relay.exe node .\node.json
 ```
 
-Send only the generated `office.node.json` and the appropriate archive from
-`dist/` to that PC over a private channel. The archives contain no tokens.
-Use a different name for each PC. Start the agent on the PC that runs the
-apps. Each agent connects to `wss://pc.openjvspace.com/connect/<name>`.
-It needs outbound TCP 443 and a valid system trust store. One connection
-carries multiple concurrent HTTP requests and WebSocket upgrades.
+**Optional startup at sign-in** — Press **Win + R**, enter `shell:startup`, and put a shortcut to `Start-Node.cmd` in that folder. Keep the extracted files in their original location. Remove the shortcut to disable [automatic startup](https://support.microsoft.com/en-us/windows/experience/startup-boot/configure-startup-applications-in-windows).
 
-| Browser URL | Destination on the office PC |
+## Ubuntu
+
+Save the Ubuntu archive and your private configuration in `~/Downloads`. Replace `office.node.json` below with the filename you received. Run these commands in a terminal.
+
+```bash
+mkdir -p -m 700 "$HOME/pc-node"
+cd "$HOME/pc-node"
+tar -xzf "$HOME/Downloads/pc-node-linux-x64.tar.gz"
+install -m 600 "$HOME/Downloads/office.node.json" node.json
+./pc-relay node node.json
+```
+
+Keep the terminal open and look for `connected as office` with your own PC name. The agent reconnects if the network drops.
+
+<details>
+<summary><strong>Optional startup at boot with systemd</strong></summary>
+
+Stop the foreground agent with **Ctrl+C** first. Then install the service from the extracted folder.
+
+```bash
+cd "$HOME/pc-node"
+sudo install -m 0755 pc-relay /usr/local/bin/pc-node
+sudo install -d -m 0700 /etc/pc-node
+sudo install -m 0600 node.json /etc/pc-node/node.json
+sudo install -m 0644 pc-node.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now pc-node
+systemctl status pc-node --no-pager
+```
+
+The service uses its own copy of the configuration at `/etc/pc-node/node.json`. Check logs with `sudo journalctl -u pc-node -n 30`. To stop it and disable startup, run `sudo systemctl disable --now pc-node`.
+
+</details>
+
+## Check the connection
+
+Ask the administrator to open the [dashboard](https://pc.openjvspace.com/) and check that your PC shows **Online**. The list refreshes every 20 seconds. Anyone with the center login can open the app links. The table shows where the two example apps appear.
+
+| App on the office PC | Link through PC Center |
 | --- | --- |
-| https://pc.openjvspace.com/n/office/web/ | http://127.0.0.1:3000/ |
-| https://pc.openjvspace.com/n/office/api/status | http://127.0.0.1:8080/status |
+| `http://127.0.0.1:3000/` | `https://pc.openjvspace.com/n/office/web/` |
+| `http://127.0.0.1:8080/status` | `https://pc.openjvspace.com/n/office/api/status` |
 
-The dashboard lists registered nodes, online status and links to services.
-The public `/healthz` endpoint returns only `ok` and checks the center alone.
+To add another PC, repeat these steps with its own name and configuration. Two different PCs can use the same local ports.
 
-## Administration
+## Troubleshooting
 
-- `sudo pc-center list` lists registered nodes and allowed service names.
-- `sudo pc-center remove office` revokes its token and disconnects it.
-- To rotate a node key or change the allowed names, remove that node and
-  register it again in a fresh private directory. Replace its config and
-  restart the agent. Existing config files are never overwritten by `add`.
-- To change a port but keep an existing name, edit the node's config locally
-  and restart just that node.
-- `systemctl status pc-center` and `sudo journalctl -u pc-center -n 50` show
-  service state and recent logs. A dropped link can log EOF before reconnect.
-- `sudo systemctl disable --now pc-center` stops the center and disables boot
-  startup. `sudo systemctl enable --now pc-center` reverses that operation.
+| What you see | What to check |
+| --- | --- |
+| Cannot open `node.json` | Check the filename and make sure it is next to the executable. |
+| Agent reports HTTP 401 | Ask the administrator to verify or replace this PC's configuration. |
+| Offline or repeatedly reconnecting | Check outbound port 443. Run only one copy of the agent per configuration. |
+| Online but an app returns 502 | Check that the app is running on the configured local HTTP port. |
+| Page opens but links or assets fail | Set the app's public base path to its route, such as `/n/office/web/`. |
 
-The center stores its browser password and node token hashes under
-`/etc/pc-center/center.json`. Protect that file and the exported node configs.
-Each node file contains a bearer token. Revoke it if a copy is lost. Keep
-each config on just one running node to avoid competing reconnects.
-
-## Compatibility and trust
-
-- Use only mutually trusted nodes, apps and users. All services share one
-  browser origin and one login. Path prefixes do not isolate apps from one
-  another. HTTP Basic uses the Authorization header, which is stripped before
-  proxying. Apps needing their own Authorization header need a different
-  authentication design.
-- The relay strips the route prefix and sets X-Forwarded-Prefix,
-  X-Forwarded-Host and X-Forwarded-Proto. It adjusts root-relative redirects
-  and cookie paths. Set the app's external base URL for links, scripts and
-  WebSockets. HTML and JavaScript bodies are passed through unchanged.
-- Local upstreams must speak HTTP on the node's IPv4 loopback. Only map
-  intended web apps. Raw TCP/UDP, SSH, remote desktops and local TLS
-  upstreams are outside this version.
-- Keep HTTPS enabled and bypass custom cache rules for this hostname.
-  Do not put a browser-only login challenge on the node connection path.
-  Public requests and node connections pass through Cloudflare, which
-  terminates TLS. The [WebSocket documentation](https://developers.cloudflare.com/network/websockets/)
-  explains why the agent keeps the connection alive and reconnects.
-
-## Build and update
-
-On this Ubuntu machine, Go 1.26.8 builds the relay. Python 3 is used only by
-the local admin command. Rebuild and reinstall from this directory with the
-following commands. Reinstalling preserves existing keys and restarts the
-center. Connected nodes will reconnect.
-
-```sh
-make test
-make build packages
-sudo ./install-center.sh
-```
-
-The installer creates the dedicated system user, config directory, command
-files in `/usr/local/bin` and the systemd unit. The unit sets a 96 MiB Go
-memory target and a 160 MiB systemd limit. Size these for actual workloads.
-Check `systemctl show pc-center -p MemoryCurrent -p MemoryPeak` under load.
+Press **Ctrl+C** to stop an agent running in a terminal. If you lose a configuration file, ask the administrator to revoke it.
