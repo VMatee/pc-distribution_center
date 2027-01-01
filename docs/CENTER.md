@@ -9,13 +9,29 @@ header unchanged. There is no need to open an inbound firewall port.
 
 Visit [the dashboard](https://pc.openjvspace.com/) or use
 [loopback](http://127.0.0.1:65189/) on the center itself. Sign in as
-`admin`. Display the generated password privately on the center with
-`sudo pc-center password`. To replace it, run `sudo pc-center rotate-password`
-and retrieve the new value. The account gives access to all registered apps.
-Use **Unlock editing** to manage PCs and services. The management key is
-separate from the browser password. On the center, the local administrator
-can retrieve it with `sudo pc-center management-key`. Keep it private.
-Only enter it on the center dashboard. Use **Lock editing** when finished.
+`admin`. The default random login password is available locally with
+`sudo pc-center password` until a custom password is set. The account
+gives access to all registered apps. Select **Unlock editing** and enter
+the separate management key to make changes. A local administrator can
+retrieve the key with `sudo pc-center management-key`. Keep both secrets
+private and select **Lock editing** when finished.
+
+### Change the password or management key
+
+1. Open **Security** (the shield on narrow screens). Unlock editing if prompted.
+2. For **Admin password**, confirm the current admin password and enter
+   the new one twice. Use 15–128 characters. Save it in your password manager,
+   click **Change password**, and sign in again. Other browsers must supply
+   the new password on their next request. Existing streams are unaffected.
+3. For **Management key**, confirm the current admin password and click
+   **Generate & download key**. Store the new file privately and discard
+   stale copies. Previous keys immediately lose permission to make changes.
+   The dashboard password and node credentials stay unchanged.
+
+The management key alone cannot change the login. A custom login password
+is stored as a salted PBKDF2 verifier. It cannot be displayed again. If lost,
+a local administrator can reset it with `sudo pc-center rotate-password` and
+retrieve the new random password with `sudo pc-center password`.
 
 ## Connect your first PC
 
@@ -59,15 +75,34 @@ The public `/healthz` endpoint returns only `ok` and checks the center alone.
 - `sudo systemctl disable --now pc-center` stops the center and disables boot
   startup. `sudo systemctl enable --now pc-center` reverses that operation.
 
-The center stores the browser password, management key and registry path
-in the root-managed `/etc/pc-center/center.json`. The installer migrates
-older node entries to `/var/lib/pc-center/nodes.json`. This registry contains
-token hashes, service approvals and the last ports used for issuing files.
-Back up both files privately. Keep exported node configurations private too.
+The root-managed `/etc/pc-center/center.json` holds the hostname and paths
+for the private login record (`/var/lib/pc-center/login.json`), management
+key (`/var/lib/pc-center-key/management-key.txt`) and node registry
+(`/var/lib/pc-center/nodes.json`). The installer migrates older configurations
+without changing the active credentials. The registry contains token hashes,
+approvals and the most recently issued port mappings. Back up all four files
+privately and protect downloaded node files. A local symbolic link to the
+active key will follow rotations, whereas an ordinary copy will become stale.
 Web and CLI edits use the same file lock and replace the registry atomically.
 Running agents continue serving requests during an approval change.
 Each node file contains a bearer token. Revoke it if a copy is lost. Keep
 each config on just one running node to avoid competing reconnects.
+
+## Measure latency
+
+Choose the pulse icon on an online PC, unlock editing and select **Run test**.
+The dashboard times a browser request to the center, then a separate ping
+over the live node connection. The ping excludes the local HTTP app.
+Compare these readings with the time to first byte for a specific app page.
+The `pc-relay` entry in its Server-Timing response header measures the
+center's wait for upstream headers, including the round trip to the node
+and app processing. Avoid adding the ping to that figure a second time.
+
+Only one agent may use a PC registration at a time. A second connection
+gets HTTP 409 while the original connection is live. Check for a foreground
+agent running alongside an automatic startup task or service. Use separate
+registrations for separate PCs. After an abrupt network loss, the agent may
+need to wait for the existing session to time out before reconnecting.
 
 ## Compatibility and trust
 

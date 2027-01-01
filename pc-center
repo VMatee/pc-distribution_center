@@ -16,6 +16,8 @@ import tempfile
 BASE = Path("/etc/pc-center")
 CONFIG = BASE / "center.json"
 REGISTRY = Path("/var/lib/pc-center/nodes.json")
+LOGIN = REGISTRY.parent / "login.json"
+KEY = Path("/var/lib/pc-center-key/management-key.txt")
 
 
 def save(config, path=CONFIG):
@@ -88,16 +90,33 @@ def main():
             if not REGISTRY.is_file():
                 raise SystemExit("Missing node registry.")
             cfg["registry"] = str(REGISTRY)
-            cfg.setdefault("management_key", secrets.token_urlsafe(32))
+            if "password" in cfg:
+                save(cfg.pop("password"), LOGIN)
+            if "management_key_file" not in cfg:
+                secret = cfg.pop("management_key", secrets.token_urlsafe(32))
+                with tempfile.NamedTemporaryFile(mode="w", dir=KEY.parent, delete=False) as f:
+                    f.write(secret + "\n")
+                    os.fchown(f.fileno(), pwd.getpwnam("pc-center").pw_uid, KEY.parent.stat().st_gid)
+                    os.fchmod(f.fileno(), 0o640)
+                os.replace(f.name, KEY)
+            if not LOGIN.is_file() or not KEY.is_file():
+                raise SystemExit("Missing center credentials.")
+            cfg["password_file"] = str(LOGIN)
+            cfg["management_key_file"] = str(KEY)
             save(cfg)
             return
         cfg = json.loads(CONFIG.read_text())
-        if a.cmd in ("password", "management-key"):
-            print(cfg[a.cmd.replace("-", "_")])
+        if a.cmd == "management-key":
+            print(KEY.read_text().strip())
+            return
+        if a.cmd == "password":
+            password = json.loads(LOGIN.read_text())
+            if password.startswith("pbkdf2-"):
+                raise SystemExit("A custom password is set. Reset with sudo pc-center rotate-password if lost.")
+            print(password)
             return
         if a.cmd == "rotate-password":
-            cfg["password"] = secrets.token_urlsafe(32)
-            save(cfg)
+            save(secrets.token_urlsafe(32), LOGIN)
             subprocess.run(["/usr/bin/systemctl", "reload", "pc-center.service"], check=True)
             return
         cfg["nodes"] = json.loads(REGISTRY.read_text())

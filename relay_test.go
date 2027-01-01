@@ -135,6 +135,15 @@ func TestRelay(t *testing.T) {
 	if body, _ := check("GET", "/", "", auth, 200); !strings.Contains(body, `href="/n/north/web/"`) {
 		t.Fatal("missing service link")
 	}
+	// A second agent may retry but must never evict the active connection.
+	duplicate, response, err := websocket.Dial(ctx, n.Center+"/connect/north", &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + token}}})
+	if duplicate != nil {
+		duplicate.CloseNow()
+	}
+	if err == nil || response == nil || response.StatusCode != http.StatusConflict {
+		t.Fatal("second instance displaced the active node")
+	}
+
 	// Apply a new center allowlist while the same node stays connected.
 	account := cfg.Nodes["north"]
 	account.Services = []string{"web", "reports"}

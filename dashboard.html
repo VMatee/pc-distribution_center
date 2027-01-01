@@ -57,6 +57,17 @@ input::placeholder{color:#778595}.hint{font-size:13px;margin-top:7px}
 @media(max-width:760px){article{grid-template-columns:1fr auto;padding:17px;gap:17px 8px}nav{grid-row:2;grid-column:1/-1}.actions button{padding:9px}
 header>div{min-height:66px}.summary{margin:30px 0 19px}h1{font-size:28px}.empty{padding:42px 18px}footer{align-items:flex-start!important}dialog form{padding:18px}.tools{gap:4px}}
 @media(max-width:505px){.brand{font-size:17px;gap:7px}.brand svg{width:26px}header a span,.pc-icon,.actions button span{display:none}header button{padding:9px;font-size:13px}header a{padding:8px}.summary .primary{padding:10px}input{font-size:16px}.service{grid-template-columns:minmax(0,1fr) 82px 35px}}
+#security{white-space:nowrap}
+#credentials{margin-top:18px}
+#credentials .choice{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:#edf2f6;padding:4px;border-radius:10px}
+.choice button{background:none;border-color:transparent;padding:10px 6px}
+.choice [aria-pressed=true]{background:white;box-shadow:0 1px 5px #17253518;color:#07685f}
+#credentials input{font-size:16px}
+#securityResult{padding:10px 0}
+#timing{display:grid;gap:10px;margin-top:16px}
+#timing div{display:flex;align-items:center;justify-content:space-between;background:#f1f6f8;border-radius:10px;padding:14px}
+#timing b{font-size:18px;color:#09685f}
+@media(max-width:590px){#security span,header a{display:none}.actions{gap:0}.actions button{padding:8px}.pc-icon{display:none}.tools{gap:5px}#security{padding:9px}}
 </style>
 </head>
 <body>
@@ -71,6 +82,7 @@ header>div{min-height:66px}.summary{margin:30px 0 19px}h1{font-size:28px}.empty{
 </svg>
 <header><div><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="10" y="2" width="12" height="9" rx="2"/><path d="M16 11v6M6 22v-5h20v5"/><rect x="1.5" y="22" width="9" height="8" rx="2"/><rect x="21.5" y="22" width="9" height="8" rx="2"/></svg>PC Center</div>
 <div class="tools"><a href="https://github.com/VMatee/pc-distribution_center#readme" aria-label="Setup guide" rel="noopener" target="_blank"><span>Setup guide</span><svg><use href="#arrow"/></svg></a>
+<button id="security" title="Security" aria-label="Security"><svg viewBox="0 0 24 24"><path d="M12 2l9 4v6q0 6-9 10-9-4-9-10V6zM8 12l3 3 5-6"/></svg><span>Security</span></button>
 <button id="access"><svg><use href="#lock"/></svg><span>Unlock editing</span></button></div></div></header>
 <main>
 <div id="list">{{template "list" .}}</div>
@@ -86,7 +98,7 @@ header>div{min-height:66px}.summary{margin:30px 0 19px}h1{font-size:28px}.empty{
 <nav aria-label="{{$id}} services">{{range .Services}}{{if $node.Online}}<a href="/n/{{$id}}/{{.}}/" class="button" target="_blank" rel="noopener">{{.}}<svg><use href="#arrow"/></svg></a>{{else}}<span>{{.}}</span>{{end}}{{end}}
 {{range .Missing}}<span class="warn">{{.}} · missing on PC</span>{{end}}
 {{range .Pending}}<span class="warn" data-pending="{{.}}">{{.}} · needs center approval</span>{{end}}</nav>
-<div class="actions"><button data-action="edit" aria-label="Edit {{$id}}"><svg><use href="#edit"/></svg><span>Edit</span></button>
+<div class="actions">{{if .Online}}<button data-action="ping" class="ghost" title="Test latency" aria-label="Test latency for {{$id}}"><svg viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg></button>{{end}}<button data-action="edit" aria-label="Edit {{$id}}"><svg><use href="#edit"/></svg><span>Edit</span></button>
 <button class="ghost trash" data-action="remove" aria-label="Remove {{$id}}" title="Remove PC"><svg><use href="#trash"/></svg></button></div>
 {{range .Approved}}<i hidden data-service="{{.}}" data-port="{{index $node.Ports .}}"></i>{{end}}
 </article>
@@ -110,6 +122,15 @@ header>div{min-height:66px}.summary{margin:30px 0 19px}h1{font-size:28px}.empty{
 <div class="row"><h2 id="title"></h2><button type="button" class="ghost cancel" aria-label="Close"><svg><use href="#close"/></svg></button></div>
 <p id="intro"></p>
 <div id="unlock" hidden><label for="key">Management key</label><input id="key" type="password" autocomplete="off" spellcheck="false"><p class="hint">Editing locks after 15 minutes of inactivity or when you leave this page.</p></div>
+<div id="credentials" hidden>
+<div class="choice"><button type="button" id="choosePass">Admin password</button><button type="button" id="chooseKey">Management key</button></div>
+<label for="currentPass">Current admin password</label><input id="currentPass" autocomplete="current-password" type="password" required disabled>
+<div id="passwordFields"><label for="newPass">New password</label><input type="password" id="newPass" autocomplete="new-password" required disabled>
+<p class="hint">Use 15 to 128 characters. Updating the password signs out the previous login on the next request.</p>
+<label for="repeatPass">Confirm new password</label><input type="password" id="repeatPass" autocomplete="new-password" required disabled></div>
+<p id="keyWarning" hidden>Generate a new management key and download it as management-key.txt. The old key will stop working immediately. The login password and node connections stay the same.</p>
+</div>
+<div id="timing" hidden><div>Browser to center <b id="edgeTime">—</b></div><div>Center to node PC <b id="nodeTime">—</b></div><p class="hint">Round trips over the existing connections. The node test excludes the local app.</p></div>
 <div id="fields" hidden>
 <label for="name">PC name</label><input id="name" placeholder="office" pattern="[a-z][a-z0-9\-]{0,31}" maxlength="32" spellcheck="false">
 <p class="hint">Start with a lowercase letter. Use letters, digits and hyphens.</p>
@@ -206,14 +227,36 @@ function addService(name='',port=''){
   services.append(row);
   return row.children[0];
 }
+function credentialMode(mode){
+  action=mode;
+  const rotate=mode==='rotate-key';
+  el('choosePass').setAttribute('aria-pressed',String(!rotate));
+  el('chooseKey').setAttribute('aria-pressed',String(rotate));
+  el('passwordFields').hidden=rotate;
+  el('keyWarning').hidden=!rotate;
+  el('newPass').disabled=el('repeatPass').disabled=rotate;
+  el('newPass').value=el('repeatPass').value='';
+  el('error').textContent='';
+  submit.textContent=rotate?'Generate & download key':'Change password';
+  submit.className=rotate?'danger':'primary';
+}
+el('choosePass').onclick=()=>credentialMode('password');
+el('chooseKey').onclick=()=>credentialMode('rotate-key');
+el('security').onclick=()=>begin('password',null);
 function show(){
   form.reset();
   services.replaceChildren();
   el('error').textContent='';
   submit.className='primary';
   el('cancel').hidden=false;
+  el('cancel').textContent='Cancel';
   const unlocking=!key;
   const edit=!unlocking && (action==='edit'||action==='create');
+  const security=!unlocking && (action==='password'||action==='rotate-key');
+  const ping=!unlocking && action==='ping';
+  el('credentials').hidden=!security;
+  el('currentPass').disabled=el('newPass').disabled=el('repeatPass').disabled=!security;
+  el('timing').hidden=!ping;
   el('unlock').hidden=!unlocking;
   el('key').required=unlocking;
   el('fields').hidden=!edit;
@@ -225,6 +268,16 @@ function show(){
     el('title').textContent='Unlock editing';
     el('intro').textContent='Use the private management key from the center PC.';
     submit.textContent='Unlock';
+  }else if(security){
+    el('title').textContent='Security';
+    el('intro').textContent='Confirm your current password to update one credential.';
+    credentialMode(action);
+  }else if(ping){
+    el('title').textContent='Test latency';
+    el('intro').textContent=selected.dataset.id;
+    el('edgeTime').textContent=el('nodeTime').textContent='—';
+    submit.textContent='Run test';
+    el('cancel').textContent='Close';
   }else if(edit){
     const creating=action==='create';
     el('title').textContent=creating?'Add a node PC':'Edit '+selected.dataset.id;
@@ -245,7 +298,7 @@ function show(){
   }
   if(!modal.open)modal.showModal();
   modal.scrollTop=0;
-  (unlocking?el('key'):action==='create'?pc:edit?services.querySelector('input'):el('cancel')).focus();
+  (unlocking?el('key'):security?el('currentPass'):ping?submit:action==='create'?pc:edit?services.querySelector('input'):el('cancel')).focus();
 }
 function begin(mode,article){
   if(key&&Date.now()>=deadline)lock();
@@ -289,12 +342,23 @@ function complete(blob,name){
 form.onsubmit=async e=>{
   e.preventDefault();
   if(busy)return;
-  if(action==='done'){close();return}
+  if(action==='done'){const login=submit.textContent==='Sign in again';close();if(login)location.reload();return}
   if(key&&Date.now()>=deadline){lock();inform('Editing locked. Unlock to continue.');return}
   const unlocking=!key;
   const credential=key||el('key').value.trim();
   const op={action:unlocking?'unlock':action};
-  if(!unlocking){
+  if(!unlocking && (action==='password'||action==='rotate-key')){
+    op.currentPassword=el('currentPass').value;
+    if(action==='password'){
+      op.newPassword=el('newPass').value;
+      if(op.newPassword!==el('repeatPass').value){
+        el('error').textContent='New passwords do not match.';
+        return;
+      }
+    }
+  }else if(!unlocking && action==='ping'){
+    op.name=selected.dataset.id;
+  }else if(!unlocking){
     if(selected){op.original=selected.dataset.id;op.revision=selected.dataset.revision}
     if(action!=='remove'){
       if(replace.checked)op.action='replace';
@@ -306,13 +370,49 @@ form.onsubmit=async e=>{
   busy=true;
   submit.disabled=true;
   try{
+    if(op.action==='ping'){
+      el('edgeTime').textContent=el('nodeTime').textContent='…';
+      const start=performance.now();
+      const health=await fetch('/healthz',{cache:'no-store',redirect:'error'});
+      if(!health.ok)throw Error('Could not reach the center.');
+      await health.text();
+      el('edgeTime').textContent=Math.round(performance.now()-start)+' ms';
+    }
     const res=await fetch('/_center/manage',{method:'POST',redirect:'error',cache:'no-store',
       headers:{'Content-Type':'application/json','X-PC-Management':credential},body:JSON.stringify(op)});
     if(!res.ok)throw Error(res.status===401?'Sign in again.':(await res.text()).slice(0,220));
+    if(op.action==='password'||op.action==='rotate-key'){
+      const rotate=op.action==='rotate-key';
+      let data=rotate?await res.blob():null;
+      busy=false;
+      lock();
+      show();
+      action='done';
+      el('unlock').hidden=true;
+      el('key').required=false;
+      el('cancel').hidden=true;
+      el('title').textContent=rotate?'Management key replaced':'Password changed';
+      el('intro').textContent=rotate?'Keep the new key private. Use it the next time you unlock editing.':'Sign in as admin with your new password. Your management key is unchanged.';
+      if(rotate){
+        const a=el('download');
+        a.download='management-key.txt';
+        a.textContent='Download management-key.txt';
+        a.href=fileURL=URL.createObjectURL(data);
+        a.hidden=false;
+        a.click();
+        submit.textContent='Done';
+      }else submit.textContent='Sign in again';
+      submit.focus();
+      return;
+    }
     key=credential;
     el('key').value='';
     keepUnlocked();
-    if(unlocking){
+    if(op.action==='ping'){
+      const result=await res.json();
+      el('nodeTime').textContent=result.ms+' ms';
+      submit.textContent='Test again';
+    }else if(unlocking){
       if(action==='unlock'){busy=false;close();inform('Editing unlocked')}
       else show();
     }else{

@@ -28,11 +28,13 @@ func revision(a account) string {
 }
 
 type change struct {
-	Action   string `json:"action"`
-	Original string `json:"original"`
-	Revision string `json:"revision"`
-	Name     string `json:"name"`
-	Services []struct {
+	CurrentPassword string `json:"currentPassword"`
+	NewPassword     string `json:"newPassword"`
+	Action          string `json:"action"`
+	Original        string `json:"original"`
+	Revision        string `json:"revision"`
+	Name            string `json:"name"`
+	Services        []struct {
 		Name string `json:"name"`
 		Port int    `json:"port"`
 	} `json:"services"`
@@ -68,6 +70,23 @@ func (c *center) manage(w http.ResponseWriter, r *http.Request, cfg settings, or
 		w.WriteHeader(204)
 		return
 	}
+	if op.Action == "ping" {
+		c.mu.RLock()
+		l := c.online[op.Name]
+		c.mu.RUnlock()
+		if l == nil {
+			http.Error(w, "Node PC is offline.", 503)
+			return
+		}
+		rtt, err := l.session.Ping()
+		if err != nil {
+			http.Error(w, "Node did not respond.", 504)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]int64{"ms": rtt.Milliseconds()})
+		return
+	}
 	config, status, err := c.commit(op, key, cfg.Password)
 	if err != nil {
 		if status == 500 {
@@ -76,6 +95,15 @@ func (c *center) manage(w http.ResponseWriter, r *http.Request, cfg settings, or
 		} else {
 			http.Error(w, err.Error(), status)
 		}
+		return
+	}
+	if op.Action == "rotate-key" {
+		c.mu.RLock()
+		fresh := c.cfg.ManagementKey
+		c.mu.RUnlock()
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Content-Disposition", "attachment; filename=management-key.txt")
+		io.WriteString(w, fresh+"\n")
 		return
 	}
 	if config == nil {
@@ -104,6 +132,9 @@ func (c *center) commit(op change, key, password string) (*nodeConfig, int, erro
 	}
 	if !authorized(key, next) || next.Password != password || next.Registry == "" {
 		return nil, 403, errors.New("Sign in again to edit this center.")
+	}
+	if op.Action == "password" || op.Action == "rotate-key" {
+		return c.changeSecurity(next, op)
 	}
 	nodes := next.Nodes
 	old, exists := nodes[op.Original]

@@ -7,6 +7,7 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"html/template"
 	"log"
 	"net"
@@ -18,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -33,6 +35,9 @@ type account struct {
 	Ports    map[string]int `json:"ports,omitempty"`
 }
 type settings struct {
+	PasswordFile  string `json:"password_file,omitempty"`
+	KeyFile       string `json:"management_key_file,omitempty"`
+	login         *loginCache
 	Hostname      string             `json:"hostname"`
 	Registry      string             `json:"registry,omitempty"`
 	ManagementKey string             `json:"management_key,omitempty"`
@@ -40,6 +45,7 @@ type settings struct {
 	Nodes         map[string]account `json:"nodes"`
 }
 type link struct {
+	duplicate atomic.Bool
 	session   *yamux.Session
 	version   string
 	services  []string
@@ -67,6 +73,9 @@ func (c *center) reload(file string) error {
 
 func (next *settings) load(file string) error {
 	if err := readConfig(file, next); err != nil {
+		return err
+	}
+	if err := next.loadSecurity(); err != nil {
 		return err
 	}
 	if next.Registry != "" {
@@ -97,6 +106,9 @@ func (c *center) apply(next settings) {
 			delete(c.online, id)
 			go l.session.Close()
 		}
+	}
+	if c.cfg.Password == next.Password && c.cfg.login != nil {
+		next.login = c.cfg.login
 	}
 	c.cfg = next
 	c.listTag = randomSecret()
@@ -133,6 +145,18 @@ func (c *center) connect(w http.ResponseWriter, r *http.Request, id string, a ac
 		http.Error(w, "invalid node credential", 401)
 		return
 	}
+	// One active agent per identity. Do not drop in-flight requests when a
+	// second copy of the same config connects and starts a reconnect loop.
+	c.mu.RLock()
+	existing := c.online[id]
+	c.mu.RUnlock()
+	if existing != nil && !existing.session.IsClosed() {
+		if !existing.duplicate.Swap(true) {
+			log.Printf("node %s already connected; refused another agent", id)
+		}
+		http.Error(w, "node already connected", http.StatusConflict)
+		return
+	}
 	ws, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		return
@@ -161,13 +185,13 @@ func (c *center) connect(w http.ResponseWriter, r *http.Request, id string, a ac
 		c.mu.Unlock()
 		return
 	}
-	old := c.online[id]
+	if active := c.online[id]; active != nil && !active.session.IsClosed() {
+		c.mu.Unlock()
+		return
+	}
 	c.online[id] = l
 	c.listTag = randomSecret()
 	c.mu.Unlock()
-	if old != nil {
-		go old.session.Close()
-	}
 	log.Printf("node %s online", id)
 	<-s.CloseChan()
 	c.mu.Lock()
@@ -212,7 +236,7 @@ func (c *center) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, pass, ok := r.BasicAuth()
-	if !ok || user != "admin" || subtle.ConstantTimeCompare([]byte(pass), []byte(cfg.Password)) != 1 {
+	if !ok || user != "admin" || !cfg.validPassword(pass) {
 		w.Header().Set("WWW-Authenticate", `Basic realm="PC Center", charset="UTF-8"`)
 		http.Error(w, "sign in required", 401)
 		return
@@ -253,6 +277,7 @@ func (c *center) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "service missing from node configuration", 503)
 		return
 	}
+	started := time.Now()
 	proxy := &httputil.ReverseProxy{
 		Transport: l.transport,
 		Rewrite: func(p *httputil.ProxyRequest) {
@@ -276,6 +301,7 @@ func (c *center) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		},
 		ModifyResponse: func(resp *http.Response) error {
 			h := resp.Header
+			h.Add("Server-Timing", fmt.Sprintf("pc-relay;dur=%.2f", float64(time.Since(started).Microseconds())/1000))
 			h.Del("Cache-Control")
 			h.Del("WWW-Authenticate")
 			h.Del("Service-Worker-Allowed")

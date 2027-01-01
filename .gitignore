@@ -6,3 +6,6 @@ node.json
 .env.*
 *.pem
 *.key
+
+# Private PC Center management credential
+management-key.txt

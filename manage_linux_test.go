@@ -119,3 +119,67 @@ func TestWebAdministration(t *testing.T) {
 		t.Fatal("unexpected registry after removal")
 	}
 }
+
+func TestSecurityChanges(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "cfg.json")
+	s := settings{Hostname: "center.test", PasswordFile: filepath.Join(dir, "login.json"), KeyFile: filepath.Join(dir, "key"), Registry: filepath.Join(dir, "nodes.json")}
+	write := func(path string, b []byte) {
+		if err := os.WriteFile(path, b, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	original, key := randomSecret(), randomSecret()
+	data, _ := json.Marshal(s)
+	write(file, data)
+	write(filepath.Join(dir, ".lock"), nil)
+	write(s.Registry, []byte("{}"))
+	write(s.KeyFile, []byte(key+"\n"))
+	data, _ = json.Marshal(original)
+	write(s.PasswordFile, data)
+	c := &center{file: file, online: map[string]*link{}}
+	load := func() {
+		if err := c.reload(file); err != nil {
+			t.Fatal(err)
+		}
+	}
+	load()
+	post := func(pass, management string, op change, status int) string {
+		t.Helper()
+		body, _ := json.Marshal(op)
+		req := httptest.NewRequest(http.MethodPost, "https://center.test/_center/manage", strings.NewReader(string(body)))
+		req.SetBasicAuth("admin", pass)
+		req.Header.Set("Origin", "https://center.test")
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-PC-Management", management)
+		rec := httptest.NewRecorder()
+		c.ServeHTTP(rec, req)
+		if rec.Code != status {
+			t.Fatalf("status %d want %d", rec.Code, status)
+		}
+		return strings.TrimSpace(rec.Body.String())
+	}
+	op := change{Action: "password", CurrentPassword: original, NewPassword: "short"}
+	post(original, key, op, 400)
+	op.NewPassword = "this is my new test password"
+	post(original, "", op, 403)
+	op.CurrentPassword = "incorrect"
+	post(original, key, op, 403)
+	op.CurrentPassword = original
+	post(original, key, op, 204)
+	load()
+	b, err := os.ReadFile(s.PasswordFile)
+	if err != nil || strings.Contains(string(b), op.NewPassword) || !strings.Contains(string(b), verifierPrefix) {
+		t.Fatal("password not stored as a verifier")
+	}
+	post(original, key, change{Action: "unlock"}, 401)
+	post(op.NewPassword, key, change{Action: "unlock"}, 204)
+	post(op.NewPassword, key, change{Action: "rotate-key", CurrentPassword: original}, 403)
+	fresh := post(op.NewPassword, key, change{Action: "rotate-key", CurrentPassword: op.NewPassword}, 200)
+	load()
+	if fresh == key || len(fresh) < 32 {
+		t.Fatal("missing new key")
+	}
+	post(op.NewPassword, key, change{Action: "unlock"}, 403)
+	post(op.NewPassword, fresh, change{Action: "unlock"}, 204)
+}
