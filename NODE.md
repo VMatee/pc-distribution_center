@@ -26,3 +26,16 @@ Register another PC with a separate name, for example
 `sudo pc-center add workshop web=3000`. To revoke it, run
 `sudo pc-center remove workshop`. See the [center guide](docs/CENTER.md)
 for administration and updates.
+
+## Change services on an existing node PC
+
+To approve a third service, first review the names on the center, then supply the complete list of names to keep.
+
+```sh
+sudo pc-center list
+sudo pc-center services office web api inventory
+```
+
+This reloads the center without changing the node token. Omit a name to stop routing new requests to that service. For an immediate disconnect of all active streams, revoke the node with `sudo pc-center remove office`.
+
+Have the node operator configure the [matching names and local ports](README.md#manage-node-services) and restart the agent. The center only approves names. The node PC owns the port mappings. An app that moves to a new port under the same name needs no change here.

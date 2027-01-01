@@ -134,6 +134,19 @@ func TestRelay(t *testing.T) {
 	if body, _ := check("GET", "/", "", auth, 200); !strings.Contains(body, `href="/n/north/web/"`) {
 		t.Fatal("missing service link")
 	}
+	// Apply a new center allowlist while the same node stays connected.
+	account := cfg.Nodes["north"]
+	account.Services = []string{"web", "reports"}
+	cfg.Nodes["north"] = account
+	update()
+	check("GET", "/n/north/api/", "", auth, 404)
+	check("GET", "/n/north/reports/", "", auth, 503)
+	if body, _ := check("GET", "/", "", auth, 200); !strings.Contains(body, "missing on PC") || !strings.Contains(body, "needs center approval") {
+		t.Fatal("missing service diagnostics")
+	}
+	account.Services = []string{"web", "api"}
+	cfg.Nodes["north"] = account
+	update()
 	data := strings.Repeat("a", 1<<20)
 	if body, _ := check("POST", "/n/north/web/a%2Fb?q=123", data, auth, 200); body != "POST /a%2Fb?q=123 "+strconv.Itoa(len(data)) {
 		t.Fatalf("unexpected POST result %q", body)
@@ -186,5 +199,33 @@ func TestNodeRestrictions(t *testing.T) {
 	n.Services["app"] = 87889
 	if n.validate() == nil {
 		t.Error("accepted invalid port")
+	}
+}
+
+func TestServiceListReplacement(t *testing.T) {
+	path := t.TempDir() + "/node.json"
+	original := `{"center":"wss://center.test","name":"office","token":"test-only-example-credential-for-local-testing","services":{"app":80},"extra":true}`
+	if err := os.WriteFile(path, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, spec := range [][]string{nil, {"app=1", "app=2"}, {"app=65536"}, {"app=0"}, {"_bad=80"}, {"missing-port"}} {
+		if setServices(path, spec) == nil {
+			t.Fatal("invalid services accepted", spec)
+		}
+		b, err := os.ReadFile(path)
+		if err != nil || string(b) != original {
+			t.Fatal("changed original file after a failure")
+		}
+	}
+	if err := setServices(path, []string{"web=3000", "api=8080"}); err != nil {
+		t.Fatal(err)
+	}
+	var cfg nodeConfig
+	if err := readConfig(path, &cfg); err != nil || cfg.Token != "test-only-example-credential-for-local-testing" || cfg.Name != "office" || cfg.Center != "wss://center.test" || len(cfg.Services) != 2 || cfg.Services["web"] != 3000 || cfg.Services["api"] != 8080 {
+		t.Fatal("incorrect configuration")
+	}
+	var extras map[string]any
+	if err := readConfig(path, &extras); err != nil || extras["extra"] != true {
+		t.Fatal("discarded extra fields")
 	}
 }

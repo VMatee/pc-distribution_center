@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"time"
 
+	"pc-center/internal/release"
+
 	"github.com/coder/websocket"
 	"github.com/hashicorp/yamux"
 )
@@ -46,19 +48,42 @@ func tunnel(ctx context.Context, ws *websocket.Conn, center bool) (*yamux.Sessio
 }
 
 func run(args []string) error {
+	if len(args) == 1 {
+		switch args[0] {
+		case "version":
+			fmt.Println(release.Version)
+			return nil
+		case "check-update":
+			u, err := nodeUpdater()
+			if err != nil {
+				return err
+			}
+			_, err = u.selectVersion(context.Background(), false)
+			return err
+		}
+	}
+	if len(args) >= 3 && args[0] == "set-services" {
+		return setServices(args[1], args[2:])
+	}
 	if len(args) != 2 {
-		return errors.New("usage: pc-relay (center|node) config.json")
+		return errors.New("usage: pc-relay version | check-update | set-services config.json app=port ... | (center|node|node-local|services) config.json")
 	}
 	switch args[0] {
 	case "center":
 		return serveCenter(args[1])
-	case "node":
+	case "node", "node-local", "services":
 		var cfg nodeConfig
 		if err := readConfig(args[1], &cfg); err != nil {
 			return err
 		}
 		if err := cfg.validate(); err != nil {
 			return err
+		}
+		switch args[0] {
+		case "services":
+			return cfg.showServices()
+		case "node":
+			return startNode(args[1], cfg)
 		}
 		cfg.run(context.Background())
 		return nil

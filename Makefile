@@ -1,6 +1,6 @@
 GOFLAGS := -buildvcs=false
 BUILD := CGO_ENABLED=0 go build $(GOFLAGS) -trimpath -ldflags="-s -w"
-SRC := main.go center.go node.go dashboard.html go.mod go.sum
+SRC := $(filter-out %_test.go,$(wildcard *.go internal/release/*.go)) internal/release/signing.pub dashboard.html go.mod go.sum Makefile
 
 .PHONY: build test packages downloads
 build: dist/pc-relay
@@ -29,4 +29,5 @@ packages: dist/windows-amd64/pc-relay.exe dist/linux-amd64/pc-relay
 # Copy only reviewed distribution files into the public download directory.
 downloads: packages
 	mkdir -p downloads
-	cp dist/pc-node-windows-x64.zip dist/pc-node-linux-x64.tar.gz dist/SHA256SUMS downloads/
+	go run $(GOFLAGS) ./cmd/signrelease
+	cp dist/pc-node-windows-x64.zip dist/pc-node-linux-x64.tar.gz dist/SHA256SUMS dist/version.json downloads/

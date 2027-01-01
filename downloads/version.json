@@ -1,0 +1,12 @@
+{
+  "version": "1.1.0",
+  "linux_amd64": {
+    "archive_sha256": "b592280660823c094619cff60d777e81d790f8180c751c1a4c7c052093de5665",
+    "binary_sha256": "efcd892f7f7958f4de658bdc59aece1d4a06afa5e845397e85cf75415df94834"
+  },
+  "windows_amd64": {
+    "archive_sha256": "5bcb0548b5e732a02a689e57d0a70cc440f9ec1ce04843e7bcf9790c724f478f",
+    "binary_sha256": "0fad50c64f7579e12f8a6800290ca3e15b45bf19942bc1303f143fe475d8a27f"
+  },
+  "signature": "YOduC2HxdtEN7h5aZ0hNwnA0Nw4rg/vaXMGk3ITXInP1Xrbwkh/ujmr8EMR8oneo1KH0BlCmR7rx8VXft9QQBg=="
+}

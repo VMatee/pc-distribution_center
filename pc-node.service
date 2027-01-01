@@ -5,6 +5,8 @@ Wants=network-online.target
 
 [Service]
 DynamicUser=yes
+StateDirectory=pc-node
+StateDirectoryMode=0700
 LoadCredential=node.json:/etc/pc-node/node.json
 ExecStart=/usr/local/bin/pc-node node ${CREDENTIALS_DIRECTORY}/node.json
 Restart=on-failure

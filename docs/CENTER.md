@@ -42,9 +42,11 @@ The public `/healthz` endpoint returns only `ok` and checks the center alone.
 
 - `sudo pc-center list` lists registered nodes and allowed service names.
 - `sudo pc-center remove office` revokes its token and disconnects it.
-- To rotate a node key or change the allowed names, remove that node and
-  register it again in a fresh private directory. Replace its config and
-  restart the agent. Existing config files are never overwritten by `add`.
+- `sudo pc-center services office web api inventory` replaces all approved
+  names for office. See [service changes](../NODE.md#change-services-on-an-existing-node-pc).
+- To rotate a node key, remove the node and register it again in a fresh
+  private directory. Replace its config and restart the agent. Existing
+  config files are never overwritten by `add`.
 - To change a port but keep an existing name, edit the node's config locally
   and restart just that node.
 - `systemctl status pc-center` and `sudo journalctl -u pc-center -n 50` show
@@ -95,7 +97,29 @@ files in `/usr/local/bin` and the systemd unit. The unit sets a 96 MiB Go
 memory target and a 160 MiB systemd limit. Size these for actual workloads.
 Check `systemctl show pc-center -p MemoryCurrent -p MemoryPeak` under load.
 
-Run `make downloads` to refresh both public archives and the checksum file
-in `downloads/` before publishing an agent update. Review the archive contents
-and commit those three files together. Keep private configurations outside the
-repository.
+## Publish an agent update
+
+1. Increase `Version` in `internal/release/release.go`. Use three numeric
+   components, for example `1.1.1`. Keep the `node-local CONFIG` entry point
+   compatible with older launchers. Never reuse a published version.
+2. On the signing PC run `make test build downloads`. The release tool signs
+   the version and SHA-256 digests of both archives and executables using
+   the Ed25519 signing key outside the repository. Back up the signing key
+   securely. It is separate from the SSH deploy key. Losing it requires
+   distributing a new trusted launcher manually.
+3. Review the changes, verify the archive contents and run
+   `(cd downloads && sha256sum -c SHA256SUMS)`. Publish the source, two
+   archives, SHA256SUMS and version.json together on GitHub's main branch.
+   The updater verifies the signed manifest with `internal/release/signing.pub`
+   embedded in the launcher. A mismatched archive is rejected. If GitHub
+   caches different revisions temporarily, retry the next start.
+4. On a test node run `check-update`, restart and check the dashboard version.
+   Nodes only switch to a newer stable version. To revert a faulty release,
+   publish a fixed build under a higher version. For local recovery run
+   `./pc-relay node-local node.json` to use the bundled agent without updating.
+
+Updates are stored under the current user's configuration directory in
+`pc-center-node/updates`, or in `/var/lib/pc-node/updates` for the Ubuntu
+system service. The installed launcher stays in place and verifies the selected
+version on each start. The center service never auto-updates. Reinstall it
+on the center separately when center code changes.

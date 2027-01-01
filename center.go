@@ -21,6 +21,8 @@ import (
 	"syscall"
 	"time"
 
+	"pc-center/internal/release"
+
 	"github.com/coder/websocket"
 	"github.com/hashicorp/yamux"
 )
@@ -36,6 +38,8 @@ type settings struct {
 }
 type link struct {
 	session   *yamux.Session
+	version   string
+	services  []string
 	transport *http.Transport
 }
 type center struct {
@@ -119,6 +123,12 @@ func (c *center) connect(w http.ResponseWriter, r *http.Request, id string, a ac
 		MaxConnsPerHost: 32, MaxIdleConnsPerHost: 4, MaxIdleConns: 16, IdleConnTimeout: 45 * time.Second,
 		ResponseHeaderTimeout: 95 * time.Second, DisableCompression: true,
 	}}
+	if v := r.Header.Get("X-PC-Version"); release.Number(v) >= 0 {
+		l.version = v
+	}
+	if names := r.Header.Get("X-PC-Services"); names != "" {
+		l.services = strings.Split(names, ",")
+	}
 	defer l.transport.CloseIdleConnections()
 	c.mu.Lock()
 	// Revocation may have raced the upgrade.
@@ -208,6 +218,10 @@ func (c *center) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "node offline", 503)
 		return
 	}
+	if l.services != nil && !slices.Contains(l.services, name) {
+		http.Error(w, "service missing from node configuration", 503)
+		return
+	}
 	proxy := &httputil.ReverseProxy{
 		Transport: l.transport,
 		Rewrite: func(p *httputil.ProxyRequest) {
@@ -259,17 +273,38 @@ var dashboardTemplate = template.Must(template.New("dashboard").Parse(page))
 func (c *center) dashboard(w http.ResponseWriter, cfg settings) {
 	type row struct {
 		Online   bool
+		Version  string
 		Services []string
+		Missing  []string
+		Pending  []string
 	}
 	nodes := make(map[string]row)
 	count := 0
 	c.mu.RLock()
 	for id, a := range cfg.Nodes {
-		active := c.online[id] != nil
-		if active {
+		l := c.online[id]
+		item := row{Services: a.Services}
+		if l != nil {
 			count++
+			item.Online = true
+			item.Version = l.version
+			if l.services != nil {
+				item.Services = nil
+				for _, name := range a.Services {
+					if slices.Contains(l.services, name) {
+						item.Services = append(item.Services, name)
+					} else {
+						item.Missing = append(item.Missing, name)
+					}
+				}
+				for _, name := range l.services {
+					if label.MatchString(name) && !slices.Contains(a.Services, name) {
+						item.Pending = append(item.Pending, name)
+					}
+				}
+			}
 		}
-		nodes[id] = row{active, a.Services}
+		nodes[id] = item
 	}
 	c.mu.RUnlock()
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

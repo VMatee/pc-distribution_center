@@ -18,13 +18,15 @@ code{display:block;background:#eef3f8;padding:12px 16px;overflow-wrap:anywhere;b
 </style>
 <header><div><b><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="10" y="2" width="12" height="9" rx="2"/><path d="M16 11v6M6 22v-5h20v5"/><rect x="1.5" y="22" width="9" height="8" rx="2"/><rect x="21.5" y="22" width="9" height="8" rx="2"/></svg>PC Center</b><small>Private network</small></div></header>
 <main>
-<section><h1>Nodes</h1><span>{{.Count}} of {{len .Nodes}} online</span></section>
+<section><h1>Node PCs</h1><span>{{.Count}} of {{len .Nodes}} online</span></section>
 {{range $id,$node:=.Nodes}}
-<article><div><h2>{{$id}}</h2>{{if .Online}}<p class="on">● Online</p>{{else}}<p>○ Offline</p>{{end}}</div>
-<nav>{{range .Services}}{{if $node.Online}}<a href="/n/{{$id}}/{{.}}/">{{.}} ↗</a>{{else}}<span>{{.}}</span>{{end}}{{end}}</nav></article>
+<article><div><h2>{{$id}}</h2>{{if .Online}}<p class="on">● Online{{if .Version}} · v{{.Version}}{{end}}</p>{{else}}<p>○ Offline</p>{{end}}</div>
+<nav>{{range .Services}}{{if $node.Online}}<a href="/n/{{$id}}/{{.}}/">{{.}} ↗</a>{{else}}<span>{{.}}</span>{{end}}{{end}}
+{{range .Missing}}<span>{{.}} · missing on PC</span>{{end}}
+{{range .Pending}}<span>{{.}} · needs center approval</span>{{end}}</nav></article>
 {{else}}
-<article><div><h2>No nodes yet</h2><p>Register your first PC from the center terminal. Replace the example names and ports with your own.</p><code>sudo pc-center add office web=3000 api=8080</code></div></article>
+<article><div><h2>No node PCs yet</h2><p>Register your first PC from the center terminal. Replace the example names and ports with your own.</p><code>sudo pc-center add office web=3000 api=8080</code></div></article>
 {{end}}
-<footer>Updates every 20 seconds. Online means the node is connected. Each app must also be running.</footer>
+<footer>Updates every 20 seconds. Online means the PC is connected. Start each app on that PC to use its service link.</footer>
 </main>
 </html>
