@@ -1,0 +1,32 @@
+[Unit]
+Description=PC Center HTTP relay
+After=network.target
+
+[Service]
+User=pc-center
+Group=pc-center
+ExecStart=/usr/local/bin/pc-relay center /etc/pc-center/center.json
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=3
+Environment=GOMEMLIMIT=96MiB GOMAXPROCS=2
+MemoryMax=160M
+TasksMax=64
+NoNewPrivileges=true
+CapabilityBoundingSet=
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectControlGroups=true
+ProtectKernelModules=true
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictSUIDSGID=true
+LockPersonality=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

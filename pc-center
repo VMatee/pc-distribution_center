@@ -1,0 +1,99 @@
+#!/usr/bin/python3 -I
+"""Local administration only. No admin endpoints on the public server."""
+import argparse
+import fcntl
+import grp
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import subprocess
+import tempfile
+
+BASE = Path("/etc/pc-center")
+CONFIG = BASE / "center.json"
+
+
+def save(config):
+    with tempfile.NamedTemporaryFile(mode="w", dir=BASE, delete=False) as f:
+        json.dump(config, f, indent=2)
+        f.write("\n")
+        os.fchown(f.fileno(), 0, grp.getgrnam("pc-center").gr_gid)
+        os.fchmod(f.fileno(), 0o640)
+    os.replace(f.name, CONFIG)
+
+
+def label(name):
+    if not re.fullmatch("[a-z][a-z0-9-]{0,31}", name):
+        raise SystemExit("Use 1-32 lowercase letters, digits or hyphens, starting with a letter.")
+    return name
+
+
+def issue(config, name, specs):
+    if name in config["nodes"]:
+        raise SystemExit("Already registered. Remove the old node before reissuing.")
+    services = {}
+    for spec in specs:
+        key, _, value = spec.partition("=")
+        if not value.isdecimal() or not 1 <= int(value) <= 65535 or key in services:
+            raise SystemExit("Use unique service=port pairs with ports from 1 to 65535.")
+        services[label(key)] = int(value)
+    token = secrets.token_urlsafe(32)
+    node = dict(center="wss://" + config["hostname"], name=name, token=token, services=services)
+    path = Path.cwd() / (name + ".node.json")
+    # Exclusive creation prevents overwriting existing keys or following symlinks.
+    with path.open("x") as f:
+        json.dump(node, f, indent=2)
+        f.write("\n")
+        f.flush()
+        os.fchown(f.fileno(), int(os.environ.get("SUDO_UID", 0)), int(os.environ.get("SUDO_GID", 0)))
+    config["nodes"][name] = dict(token_sha256=hashlib.sha256(token.encode()).hexdigest(),
+                                 services=list(services))
+    print("Private node configuration saved to", path)
+
+
+def main():
+    p = argparse.ArgumentParser()
+    commands = p.add_subparsers(dest="cmd", required=True)
+    for cmd in ("init", "password", "rotate-password", "list"):
+        commands.add_parser(cmd)
+    add = commands.add_parser("add")
+    add.add_argument("name", type=label)
+    add.add_argument("services", nargs="+", metavar="service=port")
+    commands.add_parser("remove").add_argument("name", type=label)
+    a = p.parse_args()
+    if os.geteuid():
+        raise SystemExit("Run with sudo.")
+    os.umask(0o077)
+    with (BASE / ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if a.cmd == "init":
+            if not CONFIG.exists():
+                save(dict(hostname="pc.openjvspace.com", password=secrets.token_urlsafe(32), nodes={}))
+            return
+        cfg = json.loads(CONFIG.read_text())
+        if a.cmd == "password":
+            print(cfg["password"])
+            return
+        if a.cmd == "list":
+            for name, node in cfg["nodes"].items():
+                print(name, *node["services"])
+            return
+        if a.cmd == "rotate-password":
+            cfg["password"] = secrets.token_urlsafe(32)
+        elif a.cmd == "add":
+            issue(cfg, a.name, a.services)
+        elif a.cmd == "remove":
+            if cfg["nodes"].pop(a.name, None) is None:
+                raise SystemExit("Unknown node.")
+        save(cfg)
+        subprocess.run(["/usr/bin/systemctl", "reload", "pc-center.service"], check=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except OSError as e:
+        raise SystemExit(str(e))

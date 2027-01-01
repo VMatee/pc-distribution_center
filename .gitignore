@@ -1,0 +1,8 @@
+/dist/
+*.node.json
+center.json
+node.json
+.env
+.env.*
+*.pem
+*.key
